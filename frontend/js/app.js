@@ -645,6 +645,7 @@
           extractedText = await file.text();
         }
 
+        this.isScannedUpload = isScanned;
         this.uploadedFileText = extractedText;
         this.rawUnredactedText = extractedText;
         if (this.pasteInput) this.pasteInput.value = extractedText;
@@ -975,6 +976,12 @@
 
       try {
         // 3. Call Real Backend NLP & Gemini Summarization Pipeline
+        const includeBinaryScan =
+          this.selectedMode === 'upload' &&
+          this.isScannedUpload &&
+          this.uploadedFileBase64 &&
+          this.uploadedFileBase64.length <= 3800000;
+
         const targetSentenceCount = this.selectedLength === 'short' ? 3 : this.selectedLength === 'detailed' ? 8 : 5;
         const res = await fetch('/api/documents/summarize', {
           method: 'POST',
@@ -991,7 +998,7 @@
             apiKey: geminiApiKey,
             model: geminiModel,
             filename: docTitle,
-            fileBase64: this.uploadedFileBase64 || null,
+            fileBase64: includeBinaryScan ? this.uploadedFileBase64 : null,
             mimeType: this.uploadedFileType || (docTitle.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'text/plain')
           })
         });

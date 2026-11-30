@@ -7,6 +7,7 @@
 const express = require('express');
 const router = express.Router();
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const TextParser = require('../services/textParser');
@@ -18,28 +19,47 @@ const QueryEngine = require('../services/queryEngine');
 const GeminiService = require('../services/geminiService');
 const sampleDocuments = require('../data/sampleDocuments');
 
-const SAVED_SUMMARIES_FILE = path.join(__dirname, '../data/savedSummaries.json');
+const SEED_SUMMARIES_FILE = path.join(__dirname, '../data/savedSummaries.json');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NOW_REGION);
+const RUNTIME_SUMMARIES_FILE = IS_SERVERLESS ? path.join(os.tmpdir(), 'briefly_saved_summaries.json') : SEED_SUMMARIES_FILE;
+let memorySummariesCache = null;
 
 function readSavedSummaries() {
+  if (IS_SERVERLESS && Array.isArray(memorySummariesCache)) {
+    return memorySummariesCache;
+  }
   try {
-    if (!fs.existsSync(SAVED_SUMMARIES_FILE)) {
-      fs.writeFileSync(SAVED_SUMMARIES_FILE, '[]', 'utf8');
-      return [];
+    if (fs.existsSync(RUNTIME_SUMMARIES_FILE)) {
+      const raw = fs.readFileSync(RUNTIME_SUMMARIES_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      memorySummariesCache = Array.isArray(parsed) ? parsed : [];
+      return memorySummariesCache;
     }
-    const raw = fs.readFileSync(SAVED_SUMMARIES_FILE, 'utf8');
-    return JSON.parse(raw);
+    if (fs.existsSync(SEED_SUMMARIES_FILE)) {
+      const raw = fs.readFileSync(SEED_SUMMARIES_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      memorySummariesCache = Array.isArray(parsed) ? parsed : [];
+      return memorySummariesCache;
+    }
+    if (!IS_SERVERLESS) {
+      fs.writeFileSync(RUNTIME_SUMMARIES_FILE, '[]', 'utf8');
+    }
+    memorySummariesCache = [];
+    return memorySummariesCache;
   } catch (err) {
     console.error('Error reading saved summaries:', err);
-    return [];
+    return Array.isArray(memorySummariesCache) ? memorySummariesCache : [];
   }
 }
 
 function writeSavedSummaries(summaries) {
+  memorySummariesCache = summaries;
   try {
-    fs.writeFileSync(SAVED_SUMMARIES_FILE, JSON.stringify(summaries, null, 2), 'utf8');
+    fs.writeFileSync(RUNTIME_SUMMARIES_FILE, JSON.stringify(summaries, null, 2), 'utf8');
     return true;
   } catch (err) {
-    console.error('Error writing saved summaries:', err);
+    // Serverless environments with read-only layers still retain warm memory cache & browser localStorage
+    console.warn('Persistent filesystem write skipped (ephemeral environment):', err.message);
     return false;
   }
 }

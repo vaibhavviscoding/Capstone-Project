@@ -2,10 +2,11 @@
   "name": "briefly-capstone",
   "version": "1.0.0",
   "description": "Briefly - Legal & Medical Document Summarizer and Verification Suite",
-  "main": "backend/src/server.js",
+  "main": "server.js",
   "scripts": {
-    "start": "node backend/src/server.js",
-    "dev": "node backend/src/server.js",
+    "start": "node server.js",
+    "dev": "node server.js",
+    "sync:public": "node -e \"require('fs').cpSync('frontend', 'public', { recursive: true })\"",
     "test": "node backend/tests/backend.test.js"
   },
   "keywords": [
